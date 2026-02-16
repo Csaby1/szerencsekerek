@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="hu" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Szerencsekerék</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    * {
+      font-family: 'Fredoka', sans-serif;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(var(--spin-degrees)); }
+    }
+    .wheel-spinning {
+      animation: spin var(--spin-duration) cubic-bezier(0.17, 0.67, 0.12, 0.99) forwards;
+    }
+    @keyframes pulse-glow {
+      0%, 100% { filter: drop-shadow(0 0 20px rgba(255, 215, 0, 0.8)); }
+      50% { filter: drop-shadow(0 0 40px rgba(255, 215, 0, 1)); }
+    }
+    .winner-glow {
+      animation: pulse-glow 1s ease-in-out infinite;
+    }
+    @keyframes bounce-in {
+      0% { transform: scale(0.5); opacity: 0; }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .bounce-in {
+      animation: bounce-in 0.5s ease-out forwards;
+    }
+    @keyframes confetti {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      top: -10px;
+      animation: confetti 3s ease-out forwards;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full m-0 overflow-auto">
+  <div id="app-container" class="min-h-full w-full flex flex-col items-center justify-center p-6" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);">
+   <h1 id="main-title" class="text-3xl md:text-4xl font-bold text-white mb-2 text-center drop-shadow-lg">🎯 Ki a szerencsés? 🎓</h1>
+   <p id="subtitle" class="text-xl text-yellow-300 font-semibold mb-6 text-center">XII.A.</p>
+   <div class="flex flex-col md:flex-row items-center gap-8 mb-8"><!-- Speed Control -->
+    <div class="bg-white bg-opacity-10 backdrop-blur-sm rounded-2xl p-6 shadow-xl"><label for="speed-slider" class="block text-white text-lg font-semibold mb-3 text-center">⚡ Pörgés sebessége</label>
+     <div class="flex items-center gap-4"><span class="text-white text-sm">🐌 Lassú</span> <input type="range" id="speed-slider" min="2" max="10" step="0.5" value="5" class="w-48 h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer accent-yellow-400"> <span class="text-white text-sm">Gyors 🚀</span>
+     </div>
+     <div class="text-center mt-3"><span class="text-yellow-400 font-bold text-xl" id="speed-display">5</span> <span class="text-white text-sm ml-1">másodperc</span>
+     </div>
+    </div><!-- Wheel -->
+    <div class="relative"><!-- Pointer/Arrow -->
+     <div class="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-2 z-20">
+      <svg width="40" height="50" viewbox="0 0 40 50"><polygon points="20,50 5,10 35,10" fill="#FFD700" stroke="#FFA500" stroke-width="2" /> <polygon points="20,45 10,15 30,15" fill="#FFEC8B" />
+      </svg>
+     </div><!-- Wheel Container -->
+     <div class="relative">
+      <svg id="wheel" width="340" height="340" viewbox="0 0 340 340" class="drop-shadow-2xl cursor-pointer"><defs>
+        <filter id="inner-shadow">
+         <feoffset dx="0" dy="2" />
+         <fegaussianblur stddeviation="2" />
+         <fecomposite operator="out" in="SourceGraphic" />
+        </filter>
+       </defs> <!-- Wheel segments will be drawn here -->
+      </svg><!-- Center button --> <button id="spin-btn" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full font-bold text-lg shadow-lg transition-all duration-300 hover:scale-110 active:scale-95 z-10" style="background: linear-gradient(145deg, #FFD700, #FFA500); color: #1a1a2e;"> PÖRGET </button>
+     </div>
+    </div>
+   </div><!-- Winner Display -->
+   <div id="winner-display" class="hidden flex-col items-center">
+    <div class="text-yellow-400 text-xl mb-2">
+     🌟 A kiválasztott diák 🌟
+    </div>
+    <div id="winner-name" class="text-3xl md:text-4xl font-bold text-white bg-gradient-to-r from-purple-600 to-pink-600 px-8 py-4 rounded-2xl shadow-xl"></div>
+   </div><!-- Instructions -->
+   <p class="text-gray-400 text-sm mt-6 text-center">Kattints a kerékre vagy a gombra a pörgetéshez!</p><!-- Confetti container -->
+   <div id="confetti-container"></div>
+  </div>
+  <script>
+    const names = [
+     "Almasi Bertalan",
+    ];
+
+    const colors = [
+      "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7",
+      "#DDA0DD", "#98D8C8", "#F7DC6F", "#BB8FCE", "#85C1E9",
+      "#F8B500", "#00CED1", "#FF7F50", "#9370DB", "#3CB371",
+      "#FF69B4", "#20B2AA", "#FFB347", "#87CEEB", "#DEB887",
+      "#F0E68C", "#E6E6FA", "#FFA07A"
+    ];
+
+    let isSpinning = false;
+    let currentRotation = 0;
+
+    const defaultConfig = {
+      wheel_title: "Ki a szerencsés?",
+      subtitle: "XII.A.",
+      spin_duration: "5",
+      primary_color: "#FFD700",
+      background_color: "#1a1a2e",
+      text_color: "#ffffff"
+    };
+
+    let config = { ...defaultConfig };
+
+    function drawWheel() {
+      const wheel = document.getElementById('wheel');
+      const centerX = 170;
+      const centerY = 170;
+      const radius = 160;
+      const segmentAngle = 360 / names.length;
+
+      let svg = `
+        <defs>
+          <filter id="inner-shadow">
+            <feOffset dx="0" dy="2"/>
+            <feGaussianBlur stdDeviation="2"/>
+            <feComposite operator="out" in="SourceGraphic"/>
+          </filter>
+        </defs>
+        <circle cx="${centerX}" cy="${centerY}" r="${radius + 8}" fill="#2d3436" stroke="#636e72" stroke-width="4"/>
+      `;
+
+      names.forEach((name, i) => {
+        const startAngle = i * segmentAngle - 90;
+        const endAngle = (i + 1) * segmentAngle - 90;
+        
+        const startRad = (startAngle * Math.PI) / 180;
+        const endRad = (endAngle * Math.PI) / 180;
+        
+        const x1 = centerX + radius * Math.cos(startRad);
+        const y1 = centerY + radius * Math.sin(startRad);
+        const x2 = centerX + radius * Math.cos(endRad);
+        const y2 = centerY + radius * Math.sin(endRad);
+        
+        const largeArc = segmentAngle > 180 ? 1 : 0;
+        
+        const path = `M ${centerX} ${centerY} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+        
+        svg += `<path d="${path}" fill="${colors[i % colors.length]}" stroke="#fff" stroke-width="1"/>`;
+        
+        const textAngle = startAngle + segmentAngle / 2;
+        const textRad = (textAngle * Math.PI) / 180;
+        const textRadius = radius * 0.65;
+        const textX = centerX + textRadius * Math.cos(textRad);
+        const textY = centerY + textRadius * Math.sin(textRad);
+        
+        const displayName = name;
+        const fontSize = 7;
+        
+        svg += `
+          <text 
+            x="${textX}" 
+            y="${textY}" 
+            fill="#1a1a2e" 
+            font-size="${fontSize}" 
+            font-weight="600" 
+            text-anchor="middle" 
+            dominant-baseline="middle"
+            transform="rotate(${textAngle}, ${textX}, ${textY})"
+          >${displayName}</text>
+        `;
+      });
+
+      wheel.innerHTML = svg;
+    }
+
+    function spinWheel() {
+      if (isSpinning) return;
+      
+      isSpinning = true;
+      const wheel = document.getElementById('wheel');
+      const spinBtn = document.getElementById('spin-btn');
+      const winnerDisplay = document.getElementById('winner-display');
+      const speedSlider = document.getElementById('speed-slider');
+      
+      winnerDisplay.classList.add('hidden');
+      winnerDisplay.classList.remove('flex');
+      wheel.classList.remove('winner-glow');
+      
+      spinBtn.textContent = '🎰';
+      spinBtn.disabled = true;
+      
+      const segmentAngle = 360 / names.length;
+      const randomSegment = Math.floor(Math.random() * names.length);
+      
+      const normalizedCurrent = currentRotation % 360;
+      
+      let targetAngle = 360 - (randomSegment * segmentAngle + segmentAngle / 2);
+      
+      while (targetAngle < normalizedCurrent) {
+        targetAngle += 360;
+      }
+      
+      const spins = 5;
+      const totalRotation = currentRotation + (targetAngle - normalizedCurrent) + (spins * 360);
+      
+      const duration = parseFloat(speedSlider.value) || 5;
+      
+      wheel.style.setProperty('--spin-degrees', `${totalRotation}deg`);
+      wheel.style.setProperty('--spin-duration', `${duration}s`);
+      
+      wheel.classList.remove('wheel-spinning');
+      void wheel.offsetWidth;
+      wheel.classList.add('wheel-spinning');
+      
+      setTimeout(() => {
+        wheel.classList.remove('wheel-spinning');
+        wheel.style.transform = `rotate(${totalRotation}deg)`;
+        currentRotation = totalRotation;
+        
+        const winner = names[randomSegment];
+        
+        document.getElementById('winner-name').textContent = winner;
+        winnerDisplay.classList.remove('hidden');
+        winnerDisplay.classList.add('flex', 'bounce-in');
+        wheel.classList.add('winner-glow');
+        
+        createConfetti();
+        
+        spinBtn.textContent = 'PÖRGET';
+        spinBtn.disabled = false;
+        isSpinning = false;
+      }, duration * 1000);
+    }
+
+    function createConfetti() {
+      const container = document.getElementById('confetti-container');
+      container.innerHTML = '';
+      
+      const confettiColors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFD700', '#FF69B4', '#98D8C8'];
+      
+      for (let i = 0; i < 50; i++) {
+        const confetti = document.createElement('div');
+        confetti.className = 'confetti-piece';
+        confetti.style.left = Math.random() * 100 + '%';
+        confetti.style.backgroundColor = confettiColors[Math.floor(Math.random() * confettiColors.length)];
+        confetti.style.animationDelay = Math.random() * 0.5 + 's';
+        confetti.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+        container.appendChild(confetti);
+      }
+      
+      setTimeout(() => {
+        container.innerHTML = '';
+      }, 3500);
+    }
+
+    async function onConfigChange(cfg) {
+      config = { ...defaultConfig, ...cfg };
+      document.getElementById('main-title').textContent = config.wheel_title || defaultConfig.wheel_title;
+      document.getElementById('subtitle').textContent = config.subtitle || defaultConfig.subtitle;
+    }
+
+    function mapToCapabilities(cfg) {
+      return {
+        recolorables: [],
+        borderables: [],
+        fontEditable: undefined,
+        fontSizeable: undefined
+      };
+    }
+
+    function mapToEditPanelValues(cfg) {
+      return new Map([
+        ["wheel_title", cfg.wheel_title || defaultConfig.wheel_title],
+        ["subtitle", cfg.subtitle || defaultConfig.subtitle],
+        ["spin_duration", cfg.spin_duration || defaultConfig.spin_duration]
+      ]);
+    }
+
+    drawWheel();
+
+    document.getElementById('spin-btn').addEventListener('click', spinWheel);
+    document.getElementById('wheel').addEventListener('click', spinWheel);
+    
+    // Speed slider listener
+    const speedSlider = document.getElementById('speed-slider');
+    const speedDisplay = document.getElementById('speed-display');
+    speedSlider.addEventListener('input', function() {
+      speedDisplay.textContent = this.value;
+    });
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities,
+        mapToEditPanelValues
+      });
+    }
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c4b16e99060e3ee',t:'MTc2OTU0NjY4Mi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
